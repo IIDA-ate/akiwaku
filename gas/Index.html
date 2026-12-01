@@ -64,6 +64,15 @@ textarea{min-height:80px;resize:vertical}
 input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;box-sizing:border-box;height:46px;line-height:24px;text-align:left}
 input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}
 select{box-sizing:border-box;height:46px}
+.tabs{display:flex;gap:6px;padding:4px;margin:0 0 16px;border-radius:14px;background:rgba(255,255,255,.55);border:1px solid rgba(255,255,255,.9)}
+.tabs button{flex:1;margin:0;padding:10px 0;border:0;border-radius:10px;background:transparent;box-shadow:none;color:var(--sub);font-size:14px;font-weight:700;letter-spacing:.2em}
+.tabs button.on{background:#1E1B19;color:#F4F2EF}
+.kstore{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.kstore b{font-family:var(--mincho);font-size:19px;font-weight:600;letter-spacing:.08em}
+.kmeta{font-size:13px;color:var(--ink);margin:6px 0 2px}
+.knot{margin:8px 0 0;padding:8px 10px;border-radius:10px;background:rgba(253,236,234,.7);font-size:13px;color:var(--ng)}
+.kmem{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.kmem span{font-size:12px;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,.82);border:1px solid var(--line)}
 .lbl{display:block;font-size:11px;font-weight:700;letter-spacing:.14em;color:var(--sub);margin-bottom:5px}
 .num{text-align:right;font-family:var(--num);font-size:20px;font-weight:500;font-variant-numeric:tabular-nums}
 .prog{height:10px;background:rgba(255,255,255,.82);border-radius:5px;overflow:hidden;margin:10px 0 4px}
@@ -144,6 +153,7 @@ tr[data-d],tr[data-s]{cursor:pointer}
     <div class="logo">ate<small>空き枠チェック</small></div>
     <div class="who" id="who"></div>
   </header>
+  <nav class="tabs" id="tabs" hidden><button data-t="s-main" class="on">入力</button><button data-t="s-kanri">管理</button></nav>
   <div class="msg" id="msg"></div>
 
   <!-- 1 名前 -->
@@ -200,19 +210,18 @@ tr[data-d],tr[data-s]{cursor:pointer}
     </div>
     <button class="primary" id="saveBtn">提出する</button>
     <button class="ghost" id="copyBtn">報告文をコピー</button>
-    <button class="ghost" id="toAll" hidden>全店の提出状況を見る</button>
     <div class="card" style="margin-top:18px">
       <h3>この店舗の提出履歴</h3>
       <table><thead><tr><th>日付</th><th>記入者</th><th>実施</th><th>獲得</th><th>残</th></tr></thead><tbody id="hist"></tbody></table>
     </div>
   </section>
 
-  <!-- 4 全店の状況（管理者） -->
-  <section class="screen" id="s-all">
-    <button class="back" id="backMain">← チェックシートへ</button>
-    <h2>全店の提出状況</h2>
-    <div class="card"><span class="lbl">日付</span><input type="date" id="allDate"></div>
-    <div class="card"><table><thead><tr><th>店舗</th><th>提出</th><th>実施</th><th>獲得</th><th>残</th></tr></thead><tbody id="allBody"></tbody></table></div>
+  <!-- 4 管理（巽・後藤・管理者） -->
+  <section class="screen" id="s-kanri">
+    <h2>管理</h2>
+    <p class="hint">担当店舗の提出状況です。店舗をタップすると入力画面で開きます。</p>
+    <div class="card"><span class="lbl">日付</span><input type="date" id="kDate"></div>
+    <div id="kList"></div>
   </section>
 </div>
 
@@ -241,7 +250,10 @@ function fail(e) {
 }
 function go(id) {
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
-  $('hdr').hidden = !(id === 's-main' || id === 's-all');
+  const inApp = id === 's-main' || id === 's-kanri';
+  $('hdr').hidden = !inApp;
+  $('tabs').hidden = !(inApp && S.kanri && S.kanri.length);
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === id));
   scrollTo(0, 0);
 }
 function today() { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); }
@@ -298,7 +310,7 @@ async function login() {
     const r = await call('login', S.sel.name, S.pin, $('date').value || today());
     S.pin = ''; dots(); loading(false);
     if (!r.ok) { const d = $('dots'); d.classList.remove('err'); void d.offsetWidth; d.classList.add('err'); msg(r.msg || '暗証番号がちがいます', 'ng'); return; }
-    S.token = r.token; S.user = r.user; S.stores = r.stores; S.items = r.items;
+    S.token = r.token; S.user = r.user; S.stores = r.stores; S.items = r.items; S.kanri = r.kanri || [];
     startMain(r);
   } catch (e) { S.pin = ''; dots(); fail(e); }
 }
@@ -309,7 +321,6 @@ function startMain(first) {
   $('logout').onclick = () => { S.token = null; localStorage.removeItem(LS_NAME); go('s-name'); };
   $('store').innerHTML = S.stores.map(s => `<option>${esc(s)}</option>`).join('');
   $('date').value = $('date').value || today();
-  $('toAll').hidden = S.user.role !== '管理者';
   go('s-main');
   if (first && first.store) { $('store').value = first.store; showDay(first); } // ログイン時に一緒に受け取った分をそのまま表示
   else loadRecord();
@@ -392,22 +403,40 @@ $('copyBtn').onclick = async () => {
 };
 
 // ===== 4 全店の状況 =====
-$('toAll').onclick = () => { $('allDate').value = $('date').value || today(); go('s-all'); loadAll(); };
-$('backMain').onclick = () => go('s-main');
-$('allDate').onchange = loadAll;
-async function loadAll() {
+$('tabs').onclick = e => {
+  const b = e.target.closest('button[data-t]'); if (!b) return;
+  go(b.dataset.t);
+  if (b.dataset.t === 's-kanri') { $('kDate').value = $('kDate').value || $('date').value || today(); loadKanri(); }
+};
+$('kDate').onchange = loadKanri;
+async function loadKanri() {
   loading(true);
   try {
-    const list = await call('getAllStores', S.token, $('allDate').value);
-    $('allBody').innerHTML = list.map(({ store, rec }) => `<tr data-s="${esc(store)}"><td>${esc(store)}</td>
-      <td class="${rec ? 'ok' : 'ng'}">${rec ? '提出済' : '未提出'}</td>
-      <td>${rec ? esc(rec.done) : '-'}</td><td>${rec ? esc(rec.gained) || '-' : '-'}</td><td>${rec ? esc(rec.remain) || '-' : '-'}</td></tr>`).join('');
+    const list = await call('getKanri', S.token, $('kDate').value);
+    $('kList').innerHTML = list.map(({ store, rec, week, members }) => {
+      const not = rec ? S.items.filter((_, i) => rec.checks[i] === 'not') : [];
+      const blank = rec ? S.items.length - Object.keys(rec.checks).length : 0;
+      return `<div class="card" data-s="${esc(store)}" style="cursor:pointer">
+        <div class="kstore"><b>${esc(store)}</b><span class="badge ${rec ? 'ok' : 'ng'}">${rec ? '提出済' : '未提出'}</span></div>
+        ${rec ? `<div class="kmeta">記入者 ${esc(rec.author)}　実施 ${esc(rec.done)}${blank ? `　未回答 ${blank}` : ''}</div>
+        <div class="kpi"><div><b>${esc(rec.before) || '-'}</b><span>対策前</span></div><div><b>${esc(rec.gained) || '-'}</b><span>予約獲得</span></div><div><b>${esc(rec.remain) || '-'}</b><span>残数</span></div></div>
+        ${not.length ? `<div class="knot">未実施：${not.map(esc).join('、')}${rec.reason ? `<br>理由：${esc(rec.reason)}` : ''}</div>` : rec.reason ? `<div class="knot">${esc(rec.reason)}</div>` : ''}`
+        : `<div class="kmeta small">この日の提出はまだありません</div>`}
+        <h3 style="margin-top:14px">直近7日</h3>
+        <table><thead><tr><th>日付</th><th>記入者</th><th>実施</th><th>獲得</th><th>残</th></tr></thead><tbody>
+        ${week.map(r => `<tr><td>${esc(r.date.slice(5))}</td><td>${esc(r.author)}</td><td>${esc(r.done)}</td><td>${esc(r.gained) || '-'}</td><td>${esc(r.remain) || '-'}</td></tr>`).join('')
+          || '<tr><td colspan="5" class="small">提出がありません</td></tr>'}</tbody></table>
+        <h3 style="margin-top:14px">メンバー</h3>
+        <div class="kmem">${members.map(n => `<span>${esc(n)}</span>`).join('')}</div>
+      </div>`;
+    }).join('');
     loading(false);
   } catch (e) { fail(e); }
 }
-$('allBody').onclick = e => {
-  const tr = e.target.closest('tr[data-s]'); if (!tr) return;
-  $('store').value = tr.dataset.s; $('date').value = $('allDate').value; go('s-main'); loadRecord();
+$('kList').onclick = e => {
+  const c = e.target.closest('[data-s]'); if (!c) return;
+  if (S.stores.indexOf(c.dataset.s) < 0) return msg('この店舗は入力できません', 'ng');
+  $('store').value = c.dataset.s; $('date').value = $('kDate').value; go('s-main'); loadRecord();
 };
 
 // ===== 起動 =====

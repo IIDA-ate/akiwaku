@@ -27,6 +27,9 @@ const LOG_HEAD = ['日付', '店舗', '記入者'].concat(ITEMS, ['実施数', '
 const TOKEN_SEC = 21600;              // ログインの有効時間（6時間）
 const PIN_TRY_MAX = 5, PIN_LOCK_MIN = 15; // 5回まちがえると15分ロック（業績アプリと同じ）
 
+// 管理タブを使える人と、見られる店舗（管理者は全店舗）
+const KANRI = { '巽': ['堺市駅店', '津久野店'], '後藤': ['津久野店'] };
+
 // 業績アプリと同じローマ字（シートにローマ字がない人用）
 const ROMA_DEFAULT = { '巽': 'Tatsumi', '窪田': 'Kubota', '後藤': 'Goto', '大宅': 'Oya', '桐生': 'Kiryu', '堀野': 'Horino', '森': 'Mori', '本田': 'Honda', '山庄司': 'Yamashoji' };
 
@@ -141,12 +144,13 @@ function login(name, pin, date) {
   const all = stores_();
   const stores = s.role === '管理者' ? all
     : all.filter(st => st === s.store || (s.role === '店長' && s.manage.indexOf(st) >= 0));
-  const u = { name: s.name, store: s.store, role: s.role, stores };
+  const kanri = s.role === '管理者' ? all : (KANRI[s.name] || []).filter(st => all.indexOf(st) >= 0);
+  const u = { name: s.name, store: s.store, role: s.role, stores, kanri };
   const token = Utilities.getUuid();
   cache.put('t_' + token, JSON.stringify(u), TOKEN_SEC);
   const first = stores.indexOf(s.store) >= 0 ? s.store : stores[0];
   const day = first && date ? day_(first, date) : { rec: null, hist: [] };
-  return { ok: true, token, user: { name: u.name, store: u.store, role: u.role }, stores, items: ITEMS, store: first, rec: day.rec, hist: day.hist };
+  return { ok: true, token, user: { name: u.name, store: u.store, role: u.role }, stores, kanri, items: ITEMS, store: first, rec: day.rec, hist: day.hist };
 }
 
 /** 1日分の記録と履歴を、シート1回の読み込みでまとめて返す */
@@ -212,12 +216,22 @@ function getHistory(token, store) {
     .slice(0, 30);
 }
 
-/** 管理者用：指定日の全店舗の提出状況 */
-function getAllStores(token, date) {
+/** 管理タブ：見られる店舗ごとに、指定日の提出・直近7日・メンバー */
+function getKanri(token, date) {
   const u = user_(token);
-  if (u.role !== '管理者') throw new Error('管理者だけが見られます。');
-  const logs = logSheet_().getDataRange().getValues().slice(1).filter(r => fmtDate_(r[0]) === date).map(toRecord_);
-  return stores_().map(store => ({ store, rec: logs.find(l => l.store === store) || null }));
+  if (!u.kanri || !u.kanri.length) throw new Error('管理タブを見る権限がありません。');
+  const logs = logSheet_().getDataRange().getValues().slice(1).map(toRecord_);
+  const staff = staff_();
+  const from = Utilities.formatDate(new Date(new Date(date + 'T00:00:00+09:00').getTime() - 6 * 86400000), 'Asia/Tokyo', 'yyyy-MM-dd');
+  return u.kanri.map(store => {
+    const mine = logs.filter(l => l.store === store);
+    return {
+      store,
+      rec: mine.find(l => l.date === date) || null,
+      week: mine.filter(l => l.date >= from && l.date <= date).sort((x, y) => y.date.localeCompare(x.date)),
+      members: staff.filter(m => m.store === store).map(m => m.name),
+    };
+  });
 }
 
 function toRecord_(r) {
