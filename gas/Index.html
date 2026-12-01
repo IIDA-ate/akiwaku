@@ -64,6 +64,7 @@ textarea{min-height:80px;resize:vertical}
 input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;box-sizing:border-box;height:46px;line-height:24px;text-align:left}
 input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}
 select{box-sizing:border-box;height:46px}
+[hidden]{display:none!important}
 .tabs{display:flex;gap:6px;padding:4px;margin:0 0 16px;border-radius:14px;background:rgba(255,255,255,.55);border:1px solid rgba(255,255,255,.9)}
 .tabs button{flex:1;margin:0;padding:10px 0;border:0;border-radius:10px;background:transparent;box-shadow:none;color:var(--sub);font-size:14px;font-weight:700;letter-spacing:.2em}
 .tabs button.on{background:#1E1B19;color:#F4F2EF}
@@ -229,7 +230,7 @@ tr[data-d],tr[data-s]{cursor:pointer}
 const LOGO = 'data:image/png;base64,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';
 const $ = id => document.getElementById(id);
 const LS_NAME = 'akiwaku_name';
-let S = { staff: [], sel: null, pin: '', token: null, user: null, stores: [], items: [], checks: {} };
+let S = { staff: [], sel: null, pin: '', token: null, user: null, stores: [], items: [], checks: {}, kanri: [], days: {}, kc: {}, kReq: {}, form: null, dirty: false, seq: 0 };
 document.querySelectorAll('img.nmlogo').forEach(i => i.src = LOGO);
 
 // サーバー呼び出し
@@ -252,7 +253,7 @@ function go(id) {
   document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
   const inApp = id === 's-main' || id === 's-kanri';
   $('hdr').hidden = !inApp;
-  $('tabs').hidden = !(inApp && S.kanri && S.kanri.length);
+  $('tabs').hidden = !(inApp && S.token && S.kanri && S.kanri.length);
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === id));
   scrollTo(0, 0);
 }
@@ -313,18 +314,23 @@ async function login() {
     if (!r.ok) { const d = $('dots'); d.classList.remove('err'); void d.offsetWidth; d.classList.add('err'); msg(r.msg || '暗証番号がちがいます', 'ng'); return; }
     S.token = r.token; S.user = r.user; S.stores = r.stores; S.items = r.items; S.kanri = r.kanri || [];
     startMain(r);
-    if (S.kanri.length) { $('kDate').value = $('date').value || today(); S.kPre = call('getKanri', S.token, $('kDate').value); S.kPre.catch(() => {}); } // 管理タブを先読み
+    if (S.kanri.length) { $('kDate').value = $('date').value || today(); fetchKanri($('kDate').value).catch(() => {}); } // 管理タブを先読み
   } catch (e) { S.pin = ''; dots(); fail(e); }
 }
 
 // ===== 3 チェックシート =====
 function startMain(first) {
   $('who').innerHTML = `${esc(S.user.name)}<a id="logout">ログアウト</a>`;
-  $('logout').onclick = () => { S.token = null; localStorage.removeItem(LS_NAME); go('s-name'); };
+  $('logout').onclick = () => {
+    call('logout', S.token).catch(() => {});
+    Object.assign(S, { token: null, user: null, stores: [], kanri: [], checks: {}, days: {}, kc: {}, kReq: {}, form: null, dirty: false });
+    $('kList').innerHTML = ''; $('hist').innerHTML = ''; $('reason').value = ''; $('before').value = ''; $('gained').value = '';
+    localStorage.removeItem(LS_NAME); go('s-name');
+  };
   $('store').innerHTML = S.stores.map(s => `<option>${esc(s)}</option>`).join('');
   $('date').value = $('date').value || today();
   go('s-main');
-  if (first && first.store) { $('store').value = first.store; showDay(first); } // ログイン時に一緒に受け取った分をそのまま表示
+  if (first && first.store) { $('store').value = first.store; showDay(first, first.store, $('date').value); } // ログイン時に一緒に受け取った分をそのまま表示
   else loadRecord();
 }
 function renderItems() {
@@ -342,7 +348,7 @@ $('items').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   const { i, v } = b.dataset;
   S.checks[i] === v ? delete S.checks[i] : (S.checks[i] = v);
-  renderItems();
+  S.dirty = true; renderItems();
 };
 function calc() {
   const b = $('before').value, g = $('gained').value;
@@ -350,17 +356,34 @@ function calc() {
   $('remain').textContent = Math.max(0, +b - +(g || 0));
   $('rate').textContent = +b > 0 ? Math.round(+(g || 0) / +b * 100) + '%' : '-';
 }
-['before', 'gained'].forEach(id => $(id).oninput = calc);
+['before', 'gained'].forEach(id => $(id).oninput = () => { S.dirty = true; calc(); });
+$('reason').oninput = () => { S.dirty = true; };
 
+const dayKey = (store, date) => store + '|' + date;
+/** 店舗・日付を切り替える。覚えている分はすぐ出し、裏で最新を取り直す */
 async function loadRecord() {
-  const store = $('store').value, date = $('date').value;
-  loading(true);
+  const store = $('store').value, date = $('date').value, key = dayKey(store, date), my = ++S.seq;
+  const cached = S.days[key];
+  if (cached) showDay(cached, store, date);
+  else { $('status').textContent = '読み込み中…'; $('status').className = 'badge'; $('saveBtn').disabled = true; }
   try {
-    showDay(await call('getDay', S.token, store, date));
-    loading(false);
-  } catch (e) { fail(e); }
+    const d = await call('getDay', S.token, store, date);
+    if (my !== S.seq) return;                                   // その間に別の店舗・日付を選んだ
+    if (cached && S.dirty) { S.days[key] = d; return; }         // 入力中は上書きしない
+    if (!cached || JSON.stringify(cached) !== JSON.stringify(d)) showDay(d, store, date);
+  } catch (e) {
+    if (my !== S.seq) return;
+    if (!cached && S.form) { $('store').value = S.form.store; $('date').value = S.form.date; $('status').textContent = '－'; $('saveBtn').disabled = false; }
+    fail(e);
+  }
 }
-function showDay({ rec: r, hist }) {
+function remember(d, store) {
+  (d.hist || []).forEach(h => { const k = dayKey(store, h.date); if (!S.days[k]) S.days[k] = { rec: h, hist: d.hist }; });
+}
+function showDay(d, store, date) {
+  const { rec: r, hist } = d;
+  S.days[dayKey(store, date)] = d; remember(d, store);
+  S.form = { store, date }; S.dirty = false; $('saveBtn').disabled = false;
   S.checks = r ? { ...r.checks } : {};
   $('reason').value = r?.reason || '';
   $('before').value = r?.before ?? '';
@@ -380,16 +403,22 @@ function renderHist(list) {
 $('hist').onclick = e => { const tr = e.target.closest('tr[data-d]'); if (tr) { $('date').value = tr.dataset.d; loadRecord(); scrollTo({ top: 0, behavior: 'smooth' }); } };
 
 function collect() {
-  return { store: $('store').value, date: $('date').value, checks: { ...S.checks }, reason: $('reason').value.trim(), before: $('before').value, gained: $('gained').value };
+  return { store: S.form.store, date: S.form.date, checks: { ...S.checks }, reason: $('reason').value.trim(), before: $('before').value, gained: $('gained').value };
 }
 $('saveBtn').onclick = async () => {
+  if (!S.form) return;
   const r = collect();
   const left = S.items.length - Object.keys(r.checks).length;
   if (left && !confirm(`未回答が${left}項目あります。提出しますか？`)) return;
-  $('saveBtn').disabled = true; loading(true);
-  try { S.kPre = null; showDay(await call('submit', S.token, r)); msg('提出しました'); scrollTo({ top: 0, behavior: 'smooth' }); }
-  catch (e) { fail(e); }
-  finally { $('saveBtn').disabled = false; loading(false); }
+  const btn = $('saveBtn'); btn.disabled = true; btn.textContent = '送信中…';
+  try {
+    const d = await call('submit', S.token, r);
+    delete S.kc[r.date];                                        // 管理タブはその日の分を取り直す
+    if (S.form && S.form.store === r.store && S.form.date === r.date) showDay(d, r.store, r.date);
+    else S.days[dayKey(r.store, r.date)] = d;
+    msg('提出しました'); scrollTo({ top: 0, behavior: 'smooth' });
+  } catch (e) { fail(e); }
+  finally { btn.disabled = false; btn.textContent = '提出する'; }
 };
 $('copyBtn').onclick = async () => {
   const r = collect();
@@ -406,17 +435,32 @@ $('copyBtn').onclick = async () => {
 
 // ===== 4 全店の状況 =====
 $('tabs').onclick = e => {
-  const b = e.target.closest('button[data-t]'); if (!b) return;
+  const b = e.target.closest('button[data-t]'); if (!b || !S.token) return;
   go(b.dataset.t);
   if (b.dataset.t === 's-kanri') { $('kDate').value = $('kDate').value || $('date').value || today(); loadKanri(); }
 };
-$('kDate').onchange = () => { S.kPre = null; loadKanri(); };
+$('kDate').onchange = loadKanri;
+/** 管理の一覧を取る（同じ日付の取得が進行中なら相乗りする） */
+function fetchKanri(date) {
+  if (!S.kReq[date]) {
+    S.kReq[date] = call('getKanri', S.token, date)
+      .then(list => { S.kc[date] = list; return list; })
+      .finally(() => { delete S.kReq[date]; });
+  }
+  return S.kReq[date];
+}
+/** 管理タブを開く。覚えている分はすぐ出し、裏で最新を取り直す */
 async function loadKanri() {
-  loading(true);
+  const date = $('kDate').value, cached = S.kc[date];
+  if (cached) renderKanri(cached);
+  else $('kList').innerHTML = '<div class="card small">読み込み中…</div>';
   try {
-    const pre = S.kPre; S.kPre = null;
-    const list = await (pre || call('getKanri', S.token, $('kDate').value));
-    $('kList').innerHTML = list.map(({ store, rec, week, members }) => {
+    const list = await fetchKanri(date);
+    if ($('kDate').value === date && JSON.stringify(list) !== JSON.stringify(cached)) renderKanri(list);
+  } catch (e) { if (!cached) $('kList').innerHTML = ''; fail(e); }
+}
+function renderKanri(list) {
+  $('kList').innerHTML = list.map(({ store, rec, week, members }) => {
       const not = rec ? S.items.filter((_, i) => rec.checks[i] === 'not') : [];
       const blank = rec ? S.items.length - Object.keys(rec.checks).length : 0;
       return `<div class="card" data-s="${esc(store)}" style="cursor:pointer">
@@ -433,13 +477,13 @@ async function loadKanri() {
         <div class="kmem">${members.map(n => `<span>${esc(n)}</span>`).join('')}</div>
       </div>`;
     }).join('');
-    loading(false);
-  } catch (e) { fail(e); }
 }
 $('kList').onclick = e => {
   const c = e.target.closest('[data-s]'); if (!c) return;
   if (S.stores.indexOf(c.dataset.s) < 0) return msg('この店舗は入力できません', 'ng');
-  $('store').value = c.dataset.s; $('date').value = $('kDate').value; go('s-main'); loadRecord();
+  const date = $('kDate').value, k = (S.kc[date] || []).find(x => x.store === c.dataset.s);
+  if (k && !S.days[dayKey(k.store, date)]) S.days[dayKey(k.store, date)] = { rec: k.rec, hist: k.week }; // 管理で見えている分をすぐ出す
+  $('store').value = c.dataset.s; $('date').value = date; go('s-main'); loadRecord();
 };
 
 // ===== 起動 =====
@@ -448,7 +492,7 @@ call('getStaff').then(list => {
   const last = list.find(s => s.name === localStorage.getItem(LS_NAME));
   if (last) pick(last);
   try { window.top.postMessage({ ate: 'ready' }, '*'); } catch (e) {} // 外枠の立ち上げ画面を消す合図
-}).catch(fail);
+}).catch(e => { fail(e); try { window.top.postMessage({ ate: 'ready' }, '*'); } catch (x) {} });
 </script>
 </body>
 </html>

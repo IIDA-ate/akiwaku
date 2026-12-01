@@ -42,7 +42,7 @@
   // アプリ（中の画面）から「準備できた」の合図が来て、かつ文字のアニメーションが終わってから、1回だけふわっと消す。
   // 以前は iframe の読み込み完了で消していたため、アプリの準備前に消えて「アプリの中の同じ画面」に切り替わり、少し固まって見えていた。
   (function () {
-    var t0 = Date.now(), el = document.getElementById('splash'), done = false, MIN = 2600;   // 2つ目の言葉が出きるまで（1.2秒＋1.4秒）
+    var t0 = Date.now(), el = document.getElementById('splash'), done = false, MIN = 900;    // 準備ができたらすぐ消す（最低0.9秒だけ見せる）
     function hide() {
       if (done) return; done = true;
       setTimeout(function () { el.className = 'splash out'; setTimeout(function () { el.style.display = 'none'; }, 700); }, Math.max(0, MIN - (Date.now() - t0)));

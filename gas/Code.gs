@@ -119,7 +119,7 @@ function logRows_(oldest) {
   return rows;
 }
 /** ログイン画面を開いたときに先に呼んで、サーバーと一覧を温めておく */
-function warm() { staff_(); stores_(); logRows_(); return true; }
+function warm() { staff_(true); stores_(); logRows_(); return true; } // 名簿は読み直して最新の暗証番号にしておく
 function fmtDate_(d) {
   return d instanceof Date ? Utilities.formatDate(d, 'Asia/Tokyo', 'yyyy-MM-dd') : String(d);
 }
@@ -198,31 +198,55 @@ function getRecord(token, store, date) {
 function submit(token, rec) {
   const u = user_(token);
   canUse_(u, rec.store);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(rec.date))) throw new Error('日付が正しくありません。');
+  const num = x => {
+    if (x === '' || x == null) return '';
+    const v = Number(x);
+    if (!Number.isInteger(v) || v < 0 || v > 999) throw new Error('数字は0以上の整数で入れてください。');
+    return v;
+  };
   const n = ITEMS.length;
   const checks = ITEMS.map((_, i) => rec.checks[i] === 'done' ? '済' : rec.checks[i] === 'not' ? '未' : '');
   const done = checks.filter(c => c === '済').length;
-  const before = rec.before === '' || rec.before == null ? '' : Number(rec.before);
-  const gained = rec.gained === '' || rec.gained == null ? '' : Number(rec.gained);
+  const before = num(rec.before), gained = num(rec.gained);
   const remain = before === '' ? '' : Math.max(0, before - (gained || 0));
-  const row = [rec.date, rec.store, u.name].concat(checks, [done + '/' + n, rec.reason || '', before, gained, remain, new Date()]);
+  const reason = String(rec.reason || '').slice(0, 1000);
+  const safe = /^[=+\-@]/.test(reason) ? "'" + reason : reason; // 数式として扱われないように
+  const row = [rec.date, rec.store, u.name].concat(checks, [done + '/' + n, safe, before, gained, remain, new Date()]);
+  const saved = toRecord_([rec.date, rec.store, u.name].concat(checks, [done + '/' + n, reason, before, gained, remain]));
 
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
     const sh = logSheet_();
-    const v = sh.getDataRange().getValues();
+    const last = sh.getLastRow();
+    const keys = last > 1 ? sh.getRange(2, 1, last - 1, 2).getValues() : []; // 日付と店舗の2列だけ読む
     let at = -1;
-    for (let i = 1; i < v.length; i++) {
-      if (fmtDate_(v[i][0]) === rec.date && String(v[i][1]) === rec.store) { at = i + 1; break; }
+    for (let i = 0; i < keys.length; i++) {
+      if (fmtDate_(keys[i][0]) === rec.date && String(keys[i][1]) === rec.store) { at = i + 2; break; }
     }
-    CacheService.getScriptCache().remove(LOG_KEY);
-    if (at > 0) sh.getRange(at, 1, 1, row.length).setValues([row]);
-    else sh.appendRow(row);
-    sh.getRange(at > 0 ? at : sh.getLastRow(), 1).setNumberFormat('yyyy-mm-dd');
+    if (at < 0) at = last + 1;
+    sh.getRange(at, 1, 1, row.length).setValues([row]);
+    sh.getRange(at, 1).setNumberFormat('yyyy-mm-dd');
+    SpreadsheetApp.flush();
+    // 覚えている提出一覧を、読み直さずにその場で差し替える
+    const cache = CacheService.getScriptCache(), hit = cache.get(LOG_KEY);
+    if (hit) {
+      const c = JSON.parse(hit);
+      c.rows = c.rows.filter(r => !(r.date === rec.date && r.store === rec.store));
+      if (rec.date >= c.from) c.rows.push(saved);
+      try { cache.put(LOG_KEY, JSON.stringify(c), 600); } catch (e) { cache.remove(LOG_KEY); }
+    }
   } finally {
     lock.releaseLock();
   }
   return Object.assign({ ok: true, remain }, day_(rec.store, rec.date));
+}
+
+/** ログアウト：この端末のログインを消す */
+function logout(token) {
+  if (token) CacheService.getScriptCache().remove('t_' + token);
+  return true;
 }
 
 /** 店舗の直近の提出（30件） */
