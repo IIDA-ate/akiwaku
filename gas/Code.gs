@@ -35,7 +35,10 @@ const ROMA_DEFAULT = { '巽': 'Tatsumi', '窪田': 'Kubota', '後藤': 'Goto', '
 
 // ===== 画面 =====
 function doGet() {
-  return HtmlService.createTemplateFromFile('Index').evaluate()
+  const t = HtmlService.createTemplateFromFile('Index');
+  // 名簿をページに埋め込んで返す（開いたあとの問い合わせを1回減らす）
+  try { t.boot = JSON.stringify(getStaff()).replace(/</g, '\\u003c'); } catch (e) { t.boot = 'null'; }
+  return t.evaluate()
     .setTitle('空き枠対策チェックシート')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL); // GitHub Pages の中に表示するため
@@ -118,6 +121,21 @@ function logRows_(oldest) {
   try { cache.put(LOG_KEY, JSON.stringify({ from, rows: rows.filter(r => r.date >= from) }), 600); } catch (e) {}
   return rows;
 }
+/** ログインした人が見られる店舗の、直近60日分の提出とメンバーをまとめて返す（画面移動は端末側だけで済ませる） */
+function from60_() { return Utilities.formatDate(new Date(Date.now() - 60 * 86400000), 'Asia/Tokyo', 'yyyy-MM-dd'); }
+function bundle_(u) {
+  const from = from60_();
+  const see = u.stores.concat((u.kanri || []).filter(s => u.stores.indexOf(s) < 0));
+  const rows = logRows_(from).filter(r => r.date >= from && see.indexOf(r.store) >= 0);
+  const members = {};
+  if ((u.kanri || []).length) {
+    const staff = staff_();
+    u.kanri.forEach(st => { members[st] = staff.filter(m => m.store === st).map(m => m.name); });
+  }
+  return { from, rows, members };
+}
+function getBundle(token) { return bundle_(user_(token)); }
+
 /** ログイン画面を開いたときに先に呼んで、サーバーと一覧を温めておく */
 function warm() { staff_(true); stores_(); logRows_(); return true; } // 名簿は読み直して最新の暗証番号にしておく
 function fmtDate_(d) {
@@ -168,7 +186,7 @@ function login(name, pin, date) {
   cache.put('t_' + token, JSON.stringify(u), TOKEN_SEC);
   const first = stores.indexOf(s.store) >= 0 ? s.store : stores[0];
   const day = first && date ? day_(first, date) : { rec: null, hist: [] };
-  return { ok: true, token, user: { name: u.name, store: u.store, role: u.role }, stores, kanri, items: ITEMS, store: first, rec: day.rec, hist: day.hist };
+  return { ok: true, token, user: { name: u.name, store: u.store, role: u.role }, stores, kanri, items: ITEMS, store: first, rec: day.rec, hist: day.hist, bundle: bundle_(u) };
 }
 
 /** 1日分の記録と履歴を、シート1回の読み込みでまとめて返す */
@@ -240,7 +258,7 @@ function submit(token, rec) {
   } finally {
     lock.releaseLock();
   }
-  return Object.assign({ ok: true, remain }, day_(rec.store, rec.date));
+  return Object.assign({ ok: true, remain, saved }, day_(rec.store, rec.date));
 }
 
 /** ログアウト：この端末のログインを消す */
