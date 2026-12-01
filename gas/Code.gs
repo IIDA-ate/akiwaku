@@ -55,21 +55,21 @@ function setup() {
 }
 
 // ===== 業績アプリのシートを読む =====
-function source_(name) {
+function source_(name, fresh) {
   const cache = CacheService.getScriptCache(), key = 'src_' + name;
   const hit = cache.get(key);
-  if (hit) return JSON.parse(hit); // 5分間は業績アプリを開き直さない（速さのため）
+  if (hit && !fresh) return JSON.parse(hit); // 業績アプリを毎回開かない（速さのため）
   const sh = SpreadsheetApp.openById(SOURCE_ID).getSheetByName(name);
   if (!sh) throw new Error('業績アプリに「' + name + '」シートがありません。');
   const v = sh.getDataRange().getValues();
   v.shift();
   const out = v.map(r => r.map(c => c instanceof Date ? '' : c));
-  try { cache.put(key, JSON.stringify(out), 300); } catch (e) {}
+  try { cache.put(key, JSON.stringify(out), 3600); } catch (e) {}
   return out;
 }
 /** 在籍中のスタッフ（暗証番号つき。画面には渡さない） */
-function staff_() {
-  return source_('スタッフ')
+function staff_(fresh) {
+  return source_('スタッフ', fresh)
     .filter(r => String(r[1]).trim() !== '' && String(r[7] || '在籍') === '在籍')
     .sort((a, b) => (Number(a[8]) || 999) - (Number(b[8]) || 999))
     .map(r => {
@@ -104,6 +104,22 @@ function logSheet_() {
   if (!sh) throw new Error('「提出」シートがありません。setup() を実行してください。');
   return sh;
 }
+/** 提出の一覧（直近60日分はキャッシュから。古い日付だけシートを読む） */
+const LOG_KEY = 'log60';
+function logRows_(oldest) {
+  const cache = CacheService.getScriptCache();
+  const hit = cache.get(LOG_KEY);
+  if (hit) {
+    const c = JSON.parse(hit);
+    if (!oldest || oldest >= c.from) return c.rows;
+  }
+  const rows = logSheet_().getDataRange().getValues().slice(1).map(toRecord_);
+  const from = Utilities.formatDate(new Date(Date.now() - 60 * 86400000), 'Asia/Tokyo', 'yyyy-MM-dd');
+  try { cache.put(LOG_KEY, JSON.stringify({ from, rows: rows.filter(r => r.date >= from) }), 600); } catch (e) {}
+  return rows;
+}
+/** ログイン画面を開いたときに先に呼んで、サーバーと一覧を温めておく */
+function warm() { staff_(); stores_(); logRows_(); return true; }
 function fmtDate_(d) {
   return d instanceof Date ? Utilities.formatDate(d, 'Asia/Tokyo', 'yyyy-MM-dd') : String(d);
 }
@@ -132,7 +148,9 @@ function login(name, pin, date) {
   const fails = Number(cache.get(key) || 0);
   if (fails >= PIN_TRY_MAX) return { ok: false, msg: '暗証番号を' + PIN_TRY_MAX + '回まちがえたため、' + PIN_LOCK_MIN + '分間ロックしています。' };
 
-  const s = staff_().find(x => x.name === name);
+  let s = staff_().find(x => x.name === name);
+  // 覚えている一覧で合わないときだけ、業績アプリを読み直す（暗証番号を変えた直後など）
+  if (!s || !s.pin || !pinOk_(s.pin, pin)) s = staff_(true).find(x => x.name === name);
   if (!s) return { ok: false };
   if (!s.pin) return { ok: false, msg: '暗証番号がまだ決まっていません。先に業績アプリ（日報）で暗証番号を設定してください。' };
   if (!pinOk_(s.pin, pin)) {
@@ -155,7 +173,7 @@ function login(name, pin, date) {
 
 /** 1日分の記録と履歴を、シート1回の読み込みでまとめて返す */
 function day_(store, date) {
-  const rows = logSheet_().getDataRange().getValues().slice(1).filter(r => String(r[1]) === store).map(toRecord_);
+  const rows = logRows_(date).filter(r => r.store === store);
   return {
     rec: rows.find(r => r.date === date) || null,
     hist: rows.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 30),
@@ -197,6 +215,7 @@ function submit(token, rec) {
     for (let i = 1; i < v.length; i++) {
       if (fmtDate_(v[i][0]) === rec.date && String(v[i][1]) === rec.store) { at = i + 1; break; }
     }
+    CacheService.getScriptCache().remove(LOG_KEY);
     if (at > 0) sh.getRange(at, 1, 1, row.length).setValues([row]);
     else sh.appendRow(row);
     sh.getRange(at > 0 ? at : sh.getLastRow(), 1).setNumberFormat('yyyy-mm-dd');
@@ -220,9 +239,9 @@ function getHistory(token, store) {
 function getKanri(token, date) {
   const u = user_(token);
   if (!u.kanri || !u.kanri.length) throw new Error('管理タブを見る権限がありません。');
-  const logs = logSheet_().getDataRange().getValues().slice(1).map(toRecord_);
   const staff = staff_();
   const from = Utilities.formatDate(new Date(new Date(date + 'T00:00:00+09:00').getTime() - 6 * 86400000), 'Asia/Tokyo', 'yyyy-MM-dd');
+  const logs = logRows_(from);
   return u.kanri.map(store => {
     const mine = logs.filter(l => l.store === store);
     return {

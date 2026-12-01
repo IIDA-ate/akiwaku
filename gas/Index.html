@@ -288,6 +288,7 @@ function pick(s) {
   S.sel = s; S.pin = ''; localStorage.setItem(LS_NAME, s.name);
   $('pinRoman').textContent = s.roman; $('pinName').textContent = s.name + ' さん';
   dots(); go('s-pin');
+  call('warm').catch(() => {}); // 暗証番号を打っている間に、サーバーを先に起こしておく
 }
 $('reselect').onclick = () => { localStorage.removeItem(LS_NAME); go('s-name'); };
 
@@ -312,6 +313,7 @@ async function login() {
     if (!r.ok) { const d = $('dots'); d.classList.remove('err'); void d.offsetWidth; d.classList.add('err'); msg(r.msg || '暗証番号がちがいます', 'ng'); return; }
     S.token = r.token; S.user = r.user; S.stores = r.stores; S.items = r.items; S.kanri = r.kanri || [];
     startMain(r);
+    if (S.kanri.length) { $('kDate').value = $('date').value || today(); S.kPre = call('getKanri', S.token, $('kDate').value); S.kPre.catch(() => {}); } // 管理タブを先読み
   } catch (e) { S.pin = ''; dots(); fail(e); }
 }
 
@@ -385,7 +387,7 @@ $('saveBtn').onclick = async () => {
   const left = S.items.length - Object.keys(r.checks).length;
   if (left && !confirm(`未回答が${left}項目あります。提出しますか？`)) return;
   $('saveBtn').disabled = true; loading(true);
-  try { showDay(await call('submit', S.token, r)); msg('提出しました'); scrollTo({ top: 0, behavior: 'smooth' }); }
+  try { S.kPre = null; showDay(await call('submit', S.token, r)); msg('提出しました'); scrollTo({ top: 0, behavior: 'smooth' }); }
   catch (e) { fail(e); }
   finally { $('saveBtn').disabled = false; loading(false); }
 };
@@ -408,11 +410,12 @@ $('tabs').onclick = e => {
   go(b.dataset.t);
   if (b.dataset.t === 's-kanri') { $('kDate').value = $('kDate').value || $('date').value || today(); loadKanri(); }
 };
-$('kDate').onchange = loadKanri;
+$('kDate').onchange = () => { S.kPre = null; loadKanri(); };
 async function loadKanri() {
   loading(true);
   try {
-    const list = await call('getKanri', S.token, $('kDate').value);
+    const pre = S.kPre; S.kPre = null;
+    const list = await (pre || call('getKanri', S.token, $('kDate').value));
     $('kList').innerHTML = list.map(({ store, rec, week, members }) => {
       const not = rec ? S.items.filter((_, i) => rec.checks[i] === 'not') : [];
       const blank = rec ? S.items.length - Object.keys(rec.checks).length : 0;
