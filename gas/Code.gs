@@ -82,7 +82,7 @@ function canUse_(u, store) {
 
 /** ログイン前：スタッフ一覧（暗証番号は返さない） */
 function getStaff() {
-  return rows_(SHEET_STAFF).map(r => ({ name: String(r[0]), roman: String(r[1] || r[0]), store: String(r[2] || '') }));
+  return rows_(SHEET_STAFF).map(r => ({ name: String(r[0]), roman: String(r[1] || r[0]), store: String(r[2] || ''), role: String(r[4] || 'スタッフ') }));
 }
 
 /** ログイン：成功したら token を返す */
