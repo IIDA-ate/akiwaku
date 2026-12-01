@@ -53,11 +53,16 @@ function setup() {
 
 // ===== 業績アプリのシートを読む =====
 function source_(name) {
+  const cache = CacheService.getScriptCache(), key = 'src_' + name;
+  const hit = cache.get(key);
+  if (hit) return JSON.parse(hit); // 5分間は業績アプリを開き直さない（速さのため）
   const sh = SpreadsheetApp.openById(SOURCE_ID).getSheetByName(name);
   if (!sh) throw new Error('業績アプリに「' + name + '」シートがありません。');
   const v = sh.getDataRange().getValues();
   v.shift();
-  return v;
+  const out = v.map(r => r.map(c => c instanceof Date ? '' : c));
+  try { cache.put(key, JSON.stringify(out), 300); } catch (e) {}
+  return out;
 }
 /** 在籍中のスタッフ（暗証番号つき。画面には渡さない） */
 function staff_() {
@@ -118,7 +123,7 @@ function getStaff() {
 }
 
 /** ログイン：成功したら token を返す */
-function login(name, pin) {
+function login(name, pin, date) {
   pin = String(pin);
   const cache = CacheService.getScriptCache(), key = 'f_' + name;
   const fails = Number(cache.get(key) || 0);
@@ -139,7 +144,22 @@ function login(name, pin) {
   const u = { name: s.name, store: s.store, role: s.role, stores };
   const token = Utilities.getUuid();
   cache.put('t_' + token, JSON.stringify(u), TOKEN_SEC);
-  return { ok: true, token, user: { name: u.name, store: u.store, role: u.role }, stores, items: ITEMS };
+  const first = stores.indexOf(s.store) >= 0 ? s.store : stores[0];
+  const day = first && date ? day_(first, date) : { rec: null, hist: [] };
+  return { ok: true, token, user: { name: u.name, store: u.store, role: u.role }, stores, items: ITEMS, store: first, rec: day.rec, hist: day.hist };
+}
+
+/** 1日分の記録と履歴を、シート1回の読み込みでまとめて返す */
+function day_(store, date) {
+  const rows = logSheet_().getDataRange().getValues().slice(1).filter(r => String(r[1]) === store).map(toRecord_);
+  return {
+    rec: rows.find(r => r.date === date) || null,
+    hist: rows.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 30),
+  };
+}
+function getDay(token, store, date) {
+  canUse_(user_(token), store);
+  return day_(store, date);
 }
 
 /** 1日分の記録を読む（なければ null） */
@@ -179,7 +199,7 @@ function submit(token, rec) {
   } finally {
     lock.releaseLock();
   }
-  return { ok: true, remain };
+  return Object.assign({ ok: true, remain }, day_(rec.store, rec.date));
 }
 
 /** 店舗の直近の提出（30件） */

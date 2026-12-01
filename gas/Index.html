@@ -292,22 +292,24 @@ async function login() {
   if (S.pin.length !== 4) return;
   loading(true);
   try {
-    const r = await call('login', S.sel.name, S.pin);
+    const r = await call('login', S.sel.name, S.pin, $('date').value || today());
     S.pin = ''; dots(); loading(false);
     if (!r.ok) { const d = $('dots'); d.classList.remove('err'); void d.offsetWidth; d.classList.add('err'); msg(r.msg || '暗証番号がちがいます', 'ng'); return; }
     S.token = r.token; S.user = r.user; S.stores = r.stores; S.items = r.items;
-    startMain();
+    startMain(r);
   } catch (e) { S.pin = ''; dots(); fail(e); }
 }
 
 // ===== 3 チェックシート =====
-function startMain() {
+function startMain(first) {
   $('who').innerHTML = `${esc(S.user.name)}<a id="logout">ログアウト</a>`;
   $('logout').onclick = () => { S.token = null; localStorage.removeItem(LS_NAME); go('s-name'); };
   $('store').innerHTML = S.stores.map(s => `<option>${esc(s)}</option>`).join('');
   $('date').value = $('date').value || today();
   $('toAll').hidden = S.user.role !== '管理者';
-  go('s-main'); loadRecord();
+  go('s-main');
+  if (first && first.store) { $('store').value = first.store; showDay(first); } // ログイン時に一緒に受け取った分をそのまま表示
+  else loadRecord();
 }
 function renderItems() {
   $('items').innerHTML = S.items.map((name, i) => `
@@ -338,16 +340,18 @@ async function loadRecord() {
   const store = $('store').value, date = $('date').value;
   loading(true);
   try {
-    const [r, hist] = await Promise.all([call('getRecord', S.token, store, date), call('getHistory', S.token, store)]);
-    S.checks = r ? { ...r.checks } : {};
-    $('reason').value = r?.reason || '';
-    $('before').value = r?.before ?? '';
-    $('gained').value = r?.gained ?? '';
-    $('status').textContent = r ? `提出済（${r.author}）` : '未提出';
-    $('status').className = 'badge ' + (r ? 'ok' : 'ng');
-    renderItems(); calc(); renderHist(hist);
+    showDay(await call('getDay', S.token, store, date));
     loading(false);
   } catch (e) { fail(e); }
+}
+function showDay({ rec: r, hist }) {
+  S.checks = r ? { ...r.checks } : {};
+  $('reason').value = r?.reason || '';
+  $('before').value = r?.before ?? '';
+  $('gained').value = r?.gained ?? '';
+  $('status').textContent = r ? `提出済（${r.author}）` : '未提出';
+  $('status').className = 'badge ' + (r ? 'ok' : 'ng');
+  renderItems(); calc(); renderHist(hist);
 }
 $('store').onchange = loadRecord;
 $('date').onchange = loadRecord;
@@ -367,7 +371,7 @@ $('saveBtn').onclick = async () => {
   const left = S.items.length - Object.keys(r.checks).length;
   if (left && !confirm(`未回答が${left}項目あります。提出しますか？`)) return;
   $('saveBtn').disabled = true; loading(true);
-  try { await call('submit', S.token, r); msg('提出しました'); await loadRecord(); scrollTo({ top: 0, behavior: 'smooth' }); }
+  try { showDay(await call('submit', S.token, r)); msg('提出しました'); scrollTo({ top: 0, behavior: 'smooth' }); }
   catch (e) { fail(e); }
   finally { $('saveBtn').disabled = false; loading(false); }
 };
