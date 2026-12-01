@@ -260,7 +260,7 @@ function renderNames() {
   $('names').innerHTML = stores.map(st => `
     <div class="nmstore"><div class="nmlabel">${esc(st)}</div><div class="nmgrid">
       ${staff.filter(s => (s.store || 'その他') === st).map(s => `
-        <button class="nmcard" data-n="${esc(s.name)}"><span class="nmname">${esc(s.roman)}<small>${esc(s.name)}</small></span><span class="nmgo">›</span></button>`).join('')}
+        <button class="nmcard" data-n="${esc(s.name)}"><span class="nmname">${esc(s.roman)}<small>${esc(s.name)}${s.role === '店長' ? '・店長' : ''}</small></span><span class="nmgo">›</span></button>`).join('')}
     </div></div>`).join('')
     + mgr.map(s => `<button class="nmmgr" data-n="${esc(s.name)}"><span><small>MANAGER</small>${esc(s.name)}</span><span class="nmarrow">›</span></button>`).join('')
     || '<p class="hint">スタッフが登録されていません</p>';
@@ -294,7 +294,7 @@ async function login() {
   try {
     const r = await call('login', S.sel.name, S.pin);
     S.pin = ''; dots(); loading(false);
-    if (!r.ok) { const d = $('dots'); d.classList.remove('err'); void d.offsetWidth; d.classList.add('err'); msg('暗証番号がちがいます', 'ng'); return; }
+    if (!r.ok) { const d = $('dots'); d.classList.remove('err'); void d.offsetWidth; d.classList.add('err'); msg(r.msg || '暗証番号がちがいます', 'ng'); return; }
     S.token = r.token; S.user = r.user; S.stores = r.stores; S.items = r.items;
     startMain();
   } catch (e) { S.pin = ''; dots(); fail(e); }

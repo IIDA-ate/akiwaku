@@ -1,8 +1,12 @@
 /**
  * ate 空き枠対策チェックシート（Google Apps Script 本体）
  * スプレッドシートに紐づけて使う（拡張機能 → Apps Script）。
- * 初回だけ setup() を実行すると、必要なシートができる。
+ * スタッフ・店舗・暗証番号は「業績アプリ（ate業績管理）」のシートをそのまま読む。
+ * 提出の記録は、このスプレッドシートの「提出」シートに貯める（初回だけ setup() を実行）。
  */
+
+// 業績アプリのスプレッドシート（スタッフ・店舗の元）
+const SOURCE_ID = '1w7BmffNlMxwzqEjsWefd1Qg0_vpVvQ7cvvqUwkBi9SI';
 
 // チェック項目（並び順＝シートの列順。変えるときは「提出」シートの見出しも合わせる）
 const ITEMS = [
@@ -18,11 +22,13 @@ const ITEMS = [
   '営業終了後の振り返り',
 ];
 
-const SHEET_STORE = '店舗';
-const SHEET_STAFF = 'スタッフ';
 const SHEET_LOG = '提出';
 const LOG_HEAD = ['日付', '店舗', '記入者'].concat(ITEMS, ['実施数', '未実施項目・理由', '対策前の空き枠', '予約獲得数', '空き枠の残数', '更新日時']);
-const TOKEN_SEC = 21600; // ログインの有効時間（6時間）
+const TOKEN_SEC = 21600;              // ログインの有効時間（6時間）
+const PIN_TRY_MAX = 5, PIN_LOCK_MIN = 15; // 5回まちがえると15分ロック（業績アプリと同じ）
+
+// 業績アプリと同じローマ字（シートにローマ字がない人用）
+const ROMA_DEFAULT = { '巽': 'Tatsumi', '窪田': 'Kubota', '後藤': 'Goto', '大宅': 'Oya', '桐生': 'Kiryu', '堀野': 'Horino', '森': 'Mori', '本田': 'Honda', '山庄司': 'Yamashoji' };
 
 // ===== 画面 =====
 function doGet() {
@@ -32,39 +38,63 @@ function doGet() {
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL); // GitHub Pages の中に表示するため
 }
 
-// ===== 初回セットアップ（手動で1回実行） =====
+// ===== 初回セットアップ（手動で1回実行）：「提出」シートを作る =====
 function setup() {
   const ss = SpreadsheetApp.getActive();
-  const make = (name, head, rows) => {
-    let sh = ss.getSheetByName(name);
-    if (!sh) sh = ss.insertSheet(name);
-    if (name === SHEET_STAFF) sh.getRange('D:D').setNumberFormat('@'); // 書き込む前に文字列にして先頭0を守る
-    if (sh.getLastRow() === 0) {
-      sh.appendRow(head);
-      rows.forEach(r => sh.appendRow(r));
-      sh.setFrozenRows(1);
-      sh.getRange(1, 1, 1, head.length).setFontWeight('bold');
-    }
-    return sh;
-  };
-  make(SHEET_STORE, ['店舗名'], [['店舗A'], ['店舗B']]);
-  make(SHEET_STAFF, ['名前', 'ローマ字', '店舗', '暗証番号', '権限'], [
-    ['見本 花子', 'Mihon', '店舗A', '1234', 'スタッフ'],
-    ['本部', 'Honbu', '', '0000', '管理者'],
-  ]);
-  make(SHEET_LOG, LOG_HEAD, []);
+  let sh = ss.getSheetByName(SHEET_LOG);
+  if (!sh) sh = ss.insertSheet(SHEET_LOG);
+  if (sh.getLastRow() === 0) {
+    sh.appendRow(LOG_HEAD);
+    sh.setFrozenRows(1);
+    sh.getRange(1, 1, 1, LOG_HEAD.length).setFontWeight('bold');
+  }
+  staff_(); // 業績アプリのシートを読む許可をここで出しておく
+}
+
+// ===== 業績アプリのシートを読む =====
+function source_(name) {
+  const sh = SpreadsheetApp.openById(SOURCE_ID).getSheetByName(name);
+  if (!sh) throw new Error('業績アプリに「' + name + '」シートがありません。');
+  const v = sh.getDataRange().getValues();
+  v.shift();
+  return v;
+}
+/** 在籍中のスタッフ（暗証番号つき。画面には渡さない） */
+function staff_() {
+  return source_('スタッフ')
+    .filter(r => String(r[1]).trim() !== '' && String(r[7] || '在籍') === '在籍')
+    .sort((a, b) => (Number(a[8]) || 999) - (Number(b[8]) || 999))
+    .map(r => {
+      const name = String(r[1]).trim();
+      const role = String(r[4] || 'スタッフ');
+      const store = String(r[3] || '');
+      const manage = String(r[10] || '').split(/[,、]/).map(s => s.trim()).filter(Boolean);
+      return { id: String(r[0]), name, store, role, pin: String(r[5] || '').trim(), manage,
+        roman: String(r[11] || '').trim() || ROMA_DEFAULT[name] || name };
+    });
+}
+/** 店舗名（並び順どおり） */
+function stores_() {
+  return source_('店舗')
+    .filter(r => String(r[1]).trim() !== '')
+    .sort((a, b) => (Number(a[3]) || 999) - (Number(b[3]) || 999))
+    .map(r => String(r[1]).trim());
+}
+
+// ===== 暗証番号（業績アプリと同じ確かめ方） =====
+function hex_(bytes) { return bytes.map(b => ('0' + ((b + 256) % 256).toString(16)).slice(-2)).join(''); }
+function pinHash_(pin, salt) { return 'h1:' + salt + ':' + hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + ':' + pin, Utilities.Charset.UTF_8)); }
+function pinOk_(stored, pin) {
+  stored = String(stored || '');
+  if (stored.indexOf('h1:') === 0) return pinHash_(pin, stored.split(':')[1]) === stored;
+  return stored.padStart(4, '0') === pin; // 前の形（そのままの4桁）
 }
 
 // ===== 共通 =====
-function sheet_(name) {
-  const sh = SpreadsheetApp.getActive().getSheetByName(name);
-  if (!sh) throw new Error('「' + name + '」シートがありません。setup() を実行してください。');
+function logSheet_() {
+  const sh = SpreadsheetApp.getActive().getSheetByName(SHEET_LOG);
+  if (!sh) throw new Error('「提出」シートがありません。setup() を実行してください。');
   return sh;
-}
-function rows_(name) {
-  const v = sheet_(name).getDataRange().getValues();
-  v.shift();
-  return v.filter(r => String(r[0]).trim() !== '');
 }
 function fmtDate_(d) {
   return d instanceof Date ? Utilities.formatDate(d, 'Asia/Tokyo', 'yyyy-MM-dd') : String(d);
@@ -75,32 +105,47 @@ function user_(token) {
   return JSON.parse(s);
 }
 function canUse_(u, store) {
-  if (u.role !== '管理者' && u.store !== store) throw new Error('この店舗は入力できません。');
+  if (u.stores.indexOf(store) < 0) throw new Error('この店舗は入力できません。');
 }
 
 // ===== 公開する関数（画面から呼ぶ） =====
 
 /** ログイン前：スタッフ一覧（暗証番号は返さない） */
 function getStaff() {
-  return rows_(SHEET_STAFF).map(r => ({ name: String(r[0]), roman: String(r[1] || r[0]), store: String(r[2] || ''), role: String(r[4] || 'スタッフ') }));
+  const order = stores_();
+  return staff_().map(s => ({ name: s.name, roman: s.roman, store: s.store, role: s.role }))
+    .sort((a, b) => (order.indexOf(a.store) + 1 || 99) - (order.indexOf(b.store) + 1 || 99));
 }
 
 /** ログイン：成功したら token を返す */
 function login(name, pin) {
-  const r = rows_(SHEET_STAFF).find(r => String(r[0]) === name);
-  // 暗証番号は数字として保存されて先頭の0が消えることがあるので、4桁にそろえて比べる
-  if (!r || String(r[3]).trim().padStart(4, '0') !== String(pin)) return { ok: false };
-  const u = { name: String(r[0]), store: String(r[2] || ''), role: String(r[4] || 'スタッフ') };
+  pin = String(pin);
+  const cache = CacheService.getScriptCache(), key = 'f_' + name;
+  const fails = Number(cache.get(key) || 0);
+  if (fails >= PIN_TRY_MAX) return { ok: false, msg: '暗証番号を' + PIN_TRY_MAX + '回まちがえたため、' + PIN_LOCK_MIN + '分間ロックしています。' };
+
+  const s = staff_().find(x => x.name === name);
+  if (!s) return { ok: false };
+  if (!s.pin) return { ok: false, msg: '暗証番号がまだ決まっていません。先に業績アプリ（日報）で暗証番号を設定してください。' };
+  if (!pinOk_(s.pin, pin)) {
+    cache.put(key, String(fails + 1), PIN_LOCK_MIN * 60);
+    return { ok: false };
+  }
+  cache.remove(key);
+
+  const all = stores_();
+  const stores = s.role === '管理者' ? all
+    : all.filter(st => st === s.store || (s.role === '店長' && s.manage.indexOf(st) >= 0));
+  const u = { name: s.name, store: s.store, role: s.role, stores };
   const token = Utilities.getUuid();
-  CacheService.getScriptCache().put('t_' + token, JSON.stringify(u), TOKEN_SEC);
-  const stores = rows_(SHEET_STORE).map(r => String(r[0]));
-  return { ok: true, token, user: u, stores: u.role === '管理者' ? stores : [u.store], items: ITEMS };
+  cache.put('t_' + token, JSON.stringify(u), TOKEN_SEC);
+  return { ok: true, token, user: { name: u.name, store: u.store, role: u.role }, stores, items: ITEMS };
 }
 
 /** 1日分の記録を読む（なければ null） */
 function getRecord(token, store, date) {
   canUse_(user_(token), store);
-  const v = sheet_(SHEET_LOG).getDataRange().getValues();
+  const v = logSheet_().getDataRange().getValues();
   for (let i = 1; i < v.length; i++) {
     if (fmtDate_(v[i][0]) === date && String(v[i][1]) === store) return toRecord_(v[i]);
   }
@@ -122,7 +167,7 @@ function submit(token, rec) {
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
-    const sh = sheet_(SHEET_LOG);
+    const sh = logSheet_();
     const v = sh.getDataRange().getValues();
     let at = -1;
     for (let i = 1; i < v.length; i++) {
@@ -140,7 +185,7 @@ function submit(token, rec) {
 /** 店舗の直近の提出（30件） */
 function getHistory(token, store) {
   canUse_(user_(token), store);
-  return sheet_(SHEET_LOG).getDataRange().getValues().slice(1)
+  return logSheet_().getDataRange().getValues().slice(1)
     .filter(r => String(r[1]) === store)
     .map(toRecord_)
     .sort((a, b) => b.date.localeCompare(a.date))
@@ -151,11 +196,8 @@ function getHistory(token, store) {
 function getAllStores(token, date) {
   const u = user_(token);
   if (u.role !== '管理者') throw new Error('管理者だけが見られます。');
-  const logs = sheet_(SHEET_LOG).getDataRange().getValues().slice(1).filter(r => fmtDate_(r[0]) === date).map(toRecord_);
-  return rows_(SHEET_STORE).map(r => {
-    const store = String(r[0]);
-    return { store, rec: logs.find(l => l.store === store) || null };
-  });
+  const logs = logSheet_().getDataRange().getValues().slice(1).filter(r => fmtDate_(r[0]) === date).map(toRecord_);
+  return stores_().map(store => ({ store, rec: logs.find(l => l.store === store) || null }));
 }
 
 function toRecord_(r) {
