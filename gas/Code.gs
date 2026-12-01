@@ -38,6 +38,7 @@ function setup() {
   const make = (name, head, rows) => {
     let sh = ss.getSheetByName(name);
     if (!sh) sh = ss.insertSheet(name);
+    if (name === SHEET_STAFF) sh.getRange('D:D').setNumberFormat('@'); // 書き込む前に文字列にして先頭0を守る
     if (sh.getLastRow() === 0) {
       sh.appendRow(head);
       rows.forEach(r => sh.appendRow(r));
@@ -47,11 +48,10 @@ function setup() {
     return sh;
   };
   make(SHEET_STORE, ['店舗名'], [['店舗A'], ['店舗B']]);
-  const staff = make(SHEET_STAFF, ['名前', 'ローマ字', '店舗', '暗証番号', '権限'], [
+  make(SHEET_STAFF, ['名前', 'ローマ字', '店舗', '暗証番号', '権限'], [
     ['見本 花子', 'Mihon', '店舗A', '1234', 'スタッフ'],
     ['本部', 'Honbu', '', '0000', '管理者'],
   ]);
-  staff.getRange('D:D').setNumberFormat('@'); // 暗証番号の先頭0が消えないように
   make(SHEET_LOG, LOG_HEAD, []);
 }
 
@@ -88,7 +88,8 @@ function getStaff() {
 /** ログイン：成功したら token を返す */
 function login(name, pin) {
   const r = rows_(SHEET_STAFF).find(r => String(r[0]) === name);
-  if (!r || String(r[3]).trim() !== String(pin)) return { ok: false };
+  // 暗証番号は数字として保存されて先頭の0が消えることがあるので、4桁にそろえて比べる
+  if (!r || String(r[3]).trim().padStart(4, '0') !== String(pin)) return { ok: false };
   const u = { name: String(r[0]), store: String(r[2] || ''), role: String(r[4] || 'スタッフ') };
   const token = Utilities.getUuid();
   CacheService.getScriptCache().put('t_' + token, JSON.stringify(u), TOKEN_SEC);
