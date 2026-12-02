@@ -10,6 +10,8 @@ const SOURCE_ID = '1w7BmffNlMxwzqEjsWefd1Qg0_vpVvQ7cvvqUwkBi9SI';
 
 // チェック項目（並び順＝シートの列順。変えるときは「提出」シートの見出しも合わせる）
 const ITEMS = [
+  'LINEの返信',
+  '口コミの返信',
   '翌日の空き枠確認',
   'スタッフ別の空き状況把握',
   '空き枠に対する対策決定',
@@ -105,10 +107,29 @@ function pinOk_(stored, pin) {
 function logSheet_() {
   const sh = SpreadsheetApp.getActive().getSheetByName(SHEET_LOG);
   if (!sh) throw new Error('「提出」シートがありません。setup() を実行してください。');
+  migrate_(sh);
   return sh;
 }
+/** 項目を増やしたとき、「提出」シートの列を自動で合わせる（記入者の後ろに列を足す） */
+function migrate_(sh) {
+  const cache = CacheService.getScriptCache(), key = 'cols_' + ITEMS.length;
+  if (cache.get(key)) return;
+  const lock = LockService.getScriptLock(), mine = !lock.hasLock(); // 提出中（すでにロック中）なら取り直さない
+  if (mine) lock.waitLock(20000);
+  try {
+    const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+    const add = ITEMS.filter(x => head.indexOf(x) < 0);
+    if (add.length && head.length === LOG_HEAD.length - add.length && String(head[3]) === ITEMS[add.length]) {
+      sh.insertColumnsBefore(4, add.length);
+      sh.getRange(1, 4, 1, add.length).setValues([add]).setFontWeight('bold');
+      SpreadsheetApp.flush();
+      cache.remove(LOG_KEY);
+    }
+    cache.put(key, '1', 21600);
+  } finally { if (mine) lock.releaseLock(); }
+}
 /** 提出の一覧（直近60日分はキャッシュから。古い日付だけシートを読む） */
-const LOG_KEY = 'log60';
+const LOG_KEY = 'log60_' + ITEMS.length; // 項目数が変わったら古いキャッシュは使わない
 function logRows_(oldest) {
   const cache = CacheService.getScriptCache();
   const hit = cache.get(LOG_KEY);
