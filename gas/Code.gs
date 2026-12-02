@@ -288,6 +288,19 @@ function logout(token) {
   return true;
 }
 
+/** 端末で起きたエラーを「エラー記録」シートに残す（原因調べ用） */
+function report(e) {
+  try {
+    e = e || {};
+    const ss = SpreadsheetApp.getActive();
+    const sh = ss.getSheetByName('エラー記録') || ss.insertSheet('エラー記録');
+    if (sh.getLastRow() === 0) sh.appendRow(['日時', '名前', '起きた時刻', 'エラー', '端末']);
+    const cut = x => String(x == null ? '' : x).slice(0, 500).replace(/^[=+\-@]/, "'$&");
+    sh.appendRow([new Date(), cut(e.name), cut(e.at), cut(e.msg), cut(e.ua)]);
+  } catch (x) {}
+  return true;
+}
+
 /** 店舗の直近の提出（30件） */
 function getHistory(token, store) {
   canUse_(user_(token), store);

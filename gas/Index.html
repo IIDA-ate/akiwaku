@@ -316,6 +316,7 @@ async function login() {
     setBundle(r.bundle);
     startMain(r);
     if (S.kanri.length) $('kDate').value = $('date').value || today();
+    restoreDraft(); sendErr();
   } catch (e) { S.pin = ''; dots(); fail(e); }
 }
 
@@ -324,7 +325,7 @@ function startMain(first) {
   $('who').innerHTML = `${esc(S.user.name)}<a id="logout">ログアウト</a>`;
   $('logout').onclick = () => {
     call('logout', S.token).catch(() => {});
-    Object.assign(S, { token: null, user: null, stores: [], kanri: [], checks: {}, days: {}, kc: {}, kReq: {}, form: null, dirty: false, rows: null, from: '9999', members: {}, bAt: 0 });
+    Object.assign(S, { draft: null, token: null, user: null, stores: [], kanri: [], checks: {}, days: {}, kc: {}, kReq: {}, form: null, dirty: false, rows: null, from: '9999', members: {}, bAt: 0 });
     $('kList').innerHTML = ''; $('hist').innerHTML = ''; $('reason').value = ''; $('before').value = ''; $('gained').value = '';
     localStorage.removeItem(LS_NAME); go('s-name');
   };
@@ -442,16 +443,50 @@ $('saveBtn').onclick = async () => {
   const left = S.items.length - Object.keys(r.checks).length;
   if (left && !confirm(`未回答が${left}項目あります。提出しますか？`)) return;
   const btn = $('saveBtn'); btn.disabled = true; btn.textContent = '送信中…';
+  S.draft = { ...r, checks: { ...r.checks } };                 // 失敗しても入力を消さないように控えておく
   try {
-    const d = await call('submit', S.token, r);
+    const d = await submitRetry(r);
+    S.draft = null;
     delete S.kc[r.date];
     if (S.rows && d.saved) { S.rows = S.rows.filter(x => !(x.store === d.saved.store && x.date === d.saved.date)); if (d.saved.date >= S.from) S.rows.push(d.saved); }                                        // 管理タブはその日の分を取り直す
     if (S.form && S.form.store === r.store && S.form.date === r.date) showDay(d, r.store, r.date);
     else S.days[dayKey(r.store, r.date)] = d;
     msg('提出しました'); scrollTo({ top: 0, behavior: 'smooth' });
-  } catch (e) { fail(e); }
+  } catch (e) { saveErr(e); fail(e); }
   finally { btn.disabled = false; btn.textContent = '提出する'; }
 };
+/** 通信が切れて届かなかったときは、少し待って最大3回まで送り直す（同じ店舗・日付は上書きなので二重にならない） */
+async function submitRetry(r) {
+  for (let i = 0; ; i++) {
+    try { return await call('submit', S.token, r); }
+    catch (e) {
+      const t = (e && e.message) || String(e);
+      if (i >= 2 || /有効期限|入力できません|正しくありません|整数/.test(t)) throw e; // サーバーが断った理由は送り直さない
+      $('saveBtn').textContent = '再送信中…';
+      await new Promise(ok => setTimeout(ok, 1500 * (i + 1)));
+    }
+  }
+}
+/** エラーの文言を端末に控え、次に送れたときに記録する */
+const LS_ERR = 'akiwaku_err';
+function saveErr(e) {
+  try { localStorage.setItem(LS_ERR, JSON.stringify({ name: S.user ? S.user.name : '', at: new Date().toLocaleString('ja-JP'), msg: (e && e.message) || String(e), ua: navigator.userAgent })); } catch (x) {}
+}
+function sendErr() {
+  let e; try { e = JSON.parse(localStorage.getItem(LS_ERR) || 'null'); } catch (x) {}
+  if (e) call('report', e).then(() => localStorage.removeItem(LS_ERR)).catch(() => {});
+}
+/** ログインし直したあと、提出できなかった入力を戻す */
+function restoreDraft() {
+  const r = S.draft; if (!r || S.stores.indexOf(r.store) < 0) return;
+  if (!S.form || S.form.store !== r.store || S.form.date !== r.date) {          // 別の店舗・日付を入れていたときは、そこへ切り替える
+    const d = localDay(r.store, r.date); if (!d) return;
+    $('store').value = r.store; $('date').value = r.date; showDay(d, r.store, r.date);
+  }
+  S.checks = { ...r.checks }; $('reason').value = r.reason; $('before').value = r.before; $('gained').value = r.gained;
+  S.dirty = true; renderItems(); calc(); S.draft = null;
+  msg('入力した内容を戻しました。もう一度「提出する」を押してください');
+}
 $('copyBtn').onclick = async () => {
   const r = collect();
   const remain = r.before === '' ? '-' : Math.max(0, +r.before - +(r.gained || 0));
