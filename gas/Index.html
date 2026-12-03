@@ -79,6 +79,37 @@ select{box-sizing:border-box;height:46px}
 .prog{height:10px;background:rgba(255,255,255,.82);border-radius:5px;overflow:hidden;margin:10px 0 4px}
 .prog i{display:block;height:100%;background:#1E1B19;width:0;transition:width .2s}
 .small{font-size:12px;color:var(--sub)}
+.row label{display:flex;align-items:center;gap:9px}
+.no{flex:none;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:rgba(30,27,25,.07);font-family:var(--num);font-size:11.5px;font-weight:600;color:var(--sub)}
+.row.is-done .no{background:#1E1B19;color:#F4F2EF}.row.is-not .no{background:var(--main);color:#fff}
+.ithead{display:flex;justify-content:space-between;align-items:baseline}
+.ithead span{font-family:var(--num);font-size:15px;letter-spacing:.02em;color:var(--main);transition:color .3s}
+.ithead span.full{color:#B08A1E}
+.ach{position:relative;overflow:hidden}
+.achtop{display:flex;align-items:center;gap:16px}
+.ringw{position:relative;width:104px;height:104px;flex:none}
+.ring{width:104px;height:104px;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:9}
+.ring .bg{stroke:rgba(30,27,25,.08)}
+.ring .fg{stroke:var(--main);stroke-linecap:round;stroke-dasharray:276.5;stroke-dashoffset:276.5;transition:stroke-dashoffset .5s cubic-bezier(.3,1.3,.5,1),stroke .3s}
+.ach.lv2 .ring .fg{stroke:#9C3A5D}.ach.lv3 .ring .fg{stroke:#1E1B19}.ach.perfect .ring .fg{stroke:url(#gold)}
+.achnum{position:absolute;inset:0;display:flex;align-items:baseline;justify-content:center;padding-top:34px}
+.achnum b{font-family:var(--num);font-size:30px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1}
+.achnum small{font-family:var(--num);font-size:13px;font-weight:600;margin-left:1px}
+.achlbl{font-size:11px;font-weight:700;letter-spacing:.2em;color:var(--sub)}
+.achmsg{font-family:var(--mincho);font-size:17px;font-weight:600;letter-spacing:.04em;line-height:1.5;margin:4px 0 6px}
+.achcnt{font-size:12.5px;color:var(--sub)}.achcnt b{font-family:var(--num);color:var(--ink);font-size:14px;margin:0 1px}
+.achcnt .d{color:var(--ink)}.achcnt .n{color:var(--main)}
+.achstats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.achstats div{background:rgba(255,255,255,.7);border-radius:12px;padding:9px 10px;text-align:center}
+.achstats b{display:block;font-family:var(--num);font-size:21px;font-weight:600;font-variant-numeric:tabular-nums}
+.achstats span{font-size:11px;color:var(--sub);letter-spacing:.04em}
+.ach.perfect{background:linear-gradient(135deg,rgba(255,250,235,.95),rgba(255,255,255,.8));border-color:#E8D49A}
+.ach.perfect .achmsg{color:#9A7A1C}
+.ach.pop .ringw{animation:pop .5s ease}
+@keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.12)}100%{transform:scale(1)}}
+.confetti{position:fixed;top:-12px;width:8px;height:12px;border-radius:2px;z-index:20;pointer-events:none;animation:fall linear forwards}
+@keyframes fall{to{transform:translate3d(var(--x),105vh,0) rotate(720deg);opacity:.9}}
 .kpi{display:flex;gap:10px;margin-top:12px}
 .kpi div{flex:1;background:rgba(255,255,255,.6);border:1px solid rgba(255,255,255,.9);border-radius:12px;padding:10px;text-align:center}
 .kpi b{display:block;font-family:var(--num);font-size:25px;font-weight:600;font-variant-numeric:tabular-nums}
@@ -191,10 +222,26 @@ tr[data-d],tr[data-s]{cursor:pointer}
       <div style="margin-top:10px"><span class="badge" id="status">－</span></div>
     </div>
     <div class="card">
-      <h3>チェック項目</h3>
+      <h3 class="ithead">チェック項目<span id="itPct">0%</span></h3>
       <div id="items"></div>
-      <div class="prog"><i id="prog"></i></div>
-      <div class="small" id="progText"></div>
+    </div>
+    <div class="card ach" id="ach">
+      <div class="achtop">
+        <div class="ringw">
+          <svg class="ring" viewBox="0 0 100 100"><defs><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#C9A227"/><stop offset="1" stop-color="#E8C766"/></linearGradient></defs>
+            <circle class="bg" cx="50" cy="50" r="44"/><circle class="fg" id="ringFg" cx="50" cy="50" r="44"/></svg>
+          <div class="achnum"><b id="achPct">0</b><small>%</small></div>
+        </div>
+        <div>
+          <div class="achlbl">今日の達成率</div>
+          <div class="achmsg" id="achMsg"></div>
+          <div class="achcnt" id="achCnt"></div>
+        </div>
+      </div>
+      <div class="achstats">
+        <div><b id="streak">0</b><span>連続パーフェクト（日）</span></div>
+        <div><b id="monthAvg">-</b><span>今月の平均達成率</span></div>
+      </div>
     </div>
     <div class="card">
       <h3>未実施項目・理由</h3>
@@ -213,7 +260,7 @@ tr[data-d],tr[data-s]{cursor:pointer}
     <button class="ghost" id="copyBtn">報告文をコピー</button>
     <div class="card" style="margin-top:18px">
       <h3>この店舗の提出履歴</h3>
-      <table><thead><tr><th>日付</th><th>記入者</th><th>実施</th><th>獲得</th><th>残</th></tr></thead><tbody id="hist"></tbody></table>
+      <table><thead><tr><th>日付</th><th>記入者</th><th>達成率</th><th>獲得</th><th>残</th></tr></thead><tbody id="hist"></tbody></table>
     </div>
   </section>
 
@@ -335,23 +382,66 @@ function startMain(first) {
   if (first && first.store) { $('store').value = first.store; showDay(localDay(first.store, $('date').value) || first, first.store, $('date').value); } // ログイン時に一緒に受け取った分をそのまま表示
   else loadRecord();
 }
-function renderItems() {
+function renderItems(celebrate) {
   $('items').innerHTML = S.items.map((name, i) => `
-    <div class="row"><label>${esc(name)}</label>
+    <div class="row ${S.checks[i] === 'done' ? 'is-done' : S.checks[i] === 'not' ? 'is-not' : ''}"><label><span class="no">${i + 1}</span>${esc(name)}</label>
       <div class="seg">
         <button data-i="${i}" data-v="done" class="done ${S.checks[i] === 'done' ? 'on' : ''}">済</button>
         <button data-i="${i}" data-v="not" class="not ${S.checks[i] === 'not' ? 'on' : ''}">未</button>
       </div></div>`).join('');
   const done = S.items.filter((_, i) => S.checks[i] === 'done').length;
-  $('prog').style.width = (done / S.items.length * 100) + '%';
-  $('progText').textContent = `実施 ${done} / ${S.items.length}　未回答 ${S.items.length - Object.keys(S.checks).length}`;
+  renderAch(done, celebrate);
 }
 $('items').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   const { i, v } = b.dataset;
   S.checks[i] === v ? delete S.checks[i] : (S.checks[i] = v);
-  S.dirty = true; renderItems();
+  S.dirty = true; renderItems(true);
 };
+/** 達成率（済の数 ÷ 全項目）。進み具合でメッセージが変わり、100%でお祝い */
+let lastPct = 0;
+function renderAch(done, celebrate) {
+  const n = S.items.length, not = S.items.filter((_, i) => S.checks[i] === 'not').length, left = n - done - not;
+  const pct = n ? Math.round(done / n * 100) : 0;
+  $('achPct').textContent = pct;
+  $('itPct').textContent = `済 ${done}/${n}・${pct}%`; $('itPct').classList.toggle('full', pct === 100);
+  $('ringFg').style.strokeDashoffset = 276.5 * (1 - pct / 100);
+  const a = $('ach');
+  a.classList.toggle('lv2', pct >= 50); a.classList.toggle('lv3', pct >= 80); a.classList.toggle('perfect', pct === 100);
+  $('achMsg').textContent =
+    pct === 100 ? 'パーフェクト達成！おつかれさまです✨' :
+    pct >= 80 ? `あと${n - done}項目でパーフェクト！` :
+    pct >= 50 ? '半分突破！この調子でいきましょう' :
+    pct > 0 ? 'いいスタート！まずは半分を目指そう' : '今日もひとつずつ進めましょう';
+  $('achCnt').innerHTML = `<span class="d">済 <b>${done}</b></span>　<span class="n">未 <b>${not}</b></span>　未回答 <b>${left}</b>`;
+  if (celebrate && pct > lastPct) { a.classList.remove('pop'); void a.offsetWidth; a.classList.add('pop'); }
+  if (celebrate && pct === 100 && lastPct < 100) confetti();
+  lastPct = pct;
+  renderStats();
+}
+function confetti() {
+  const colors = ['#B84A70', '#E8C766', '#1E1B19', '#C9A227', '#F2B8CB'];
+  for (let i = 0; i < 36; i++) {
+    const c = document.createElement('i'); c.className = 'confetti';
+    c.style.left = Math.random() * 100 + 'vw'; c.style.background = colors[i % colors.length];
+    c.style.setProperty('--x', (Math.random() * 120 - 60) + 'px');
+    c.style.animationDuration = (1.6 + Math.random() * 1.4) + 's'; c.style.animationDelay = Math.random() * .4 + 's';
+    document.body.appendChild(c); setTimeout(() => c.remove(), 3600);
+  }
+}
+/** 提出済みの記録から「連続パーフェクト日数」と「今月の平均達成率」を出す（この店舗の分） */
+const pctOf = r => { const m = /^(\d+)\/(\d+)$/.exec(String(r.done || '')); return m && +m[2] ? Math.round(+m[1] / +m[2] * 100) : null; };
+function renderStats() {
+  if (!S.form || !S.rows) { $('streak').textContent = '0'; $('monthAvg').textContent = '-'; return; }
+  const { store, date } = S.form;
+  const by = {}; S.rows.forEach(r => { if (r.store === store) by[r.date] = r; });
+  let streak = 0, d = date;
+  if (!(by[d] && pctOf(by[d]) === 100)) d = addDays(d, -1);   // 今日がまだなら昨日から数える
+  while (by[d] && pctOf(by[d]) === 100) { streak++; d = addDays(d, -1); }
+  const month = Object.values(by).filter(r => r.date.slice(0, 7) === date.slice(0, 7) && r.date <= date).map(pctOf).filter(x => x != null);
+  $('streak').textContent = streak;
+  $('monthAvg').textContent = month.length ? Math.round(month.reduce((a, b) => a + b, 0) / month.length) + '%' : '-';
+}
 function calc() {
   const b = $('before').value, g = $('gained').value;
   if (b === '') { $('remain').textContent = '-'; $('rate').textContent = '-'; return; }
@@ -429,7 +519,7 @@ $('date').onchange = loadRecord;
 
 function renderHist(list) {
   $('hist').innerHTML = list.map(r =>
-    `<tr data-d="${esc(r.date)}"><td>${esc(r.date.slice(5))}</td><td>${esc(r.author)}</td><td>${esc(r.done)}</td><td>${esc(r.gained) || '-'}</td><td>${esc(r.remain) || '-'}</td></tr>`).join('')
+    `<tr data-d="${esc(r.date)}"><td>${esc(r.date.slice(5))}</td><td>${esc(r.author)}</td><td>${pctOf(r) == null ? esc(r.done) : pctOf(r) + '%'}</td><td>${esc(r.gained) || '-'}</td><td>${esc(r.remain) || '-'}</td></tr>`).join('')
     || '<tr><td colspan="5" class="small">まだ提出がありません</td></tr>';
 }
 $('hist').onclick = e => { const tr = e.target.closest('tr[data-d]'); if (tr) { $('date').value = tr.dataset.d; loadRecord(); scrollTo({ top: 0, behavior: 'smooth' }); } };
@@ -492,7 +582,8 @@ $('copyBtn').onclick = async () => {
   const remain = r.before === '' ? '-' : Math.max(0, +r.before - +(r.gained || 0));
   const text = [
     `【空き枠対策チェック】${r.date} ${r.store}（${S.user.name}）`,
-    ...S.items.map((n, i) => `${r.checks[i] === 'done' ? '✅' : r.checks[i] === 'not' ? '❌' : '－'} ${n}`),
+    `■達成率：${Math.round(S.items.filter((_, i) => r.checks[i] === 'done').length / S.items.length * 100)}%`,
+    ...S.items.map((n, i) => `${r.checks[i] === 'done' ? '✅' : r.checks[i] === 'not' ? '❌' : '－'} ${i + 1}. ${n}`),
     '', `■未実施・理由：${r.reason || 'なし'}`,
     `■対策前の空き枠：${r.before || '-'}`, `■予約獲得数：${r.gained || '-'}`, `■残数：${remain}`,
   ].join('\n');
@@ -534,13 +625,13 @@ function renderKanri(list) {
       const blank = rec ? S.items.length - Object.keys(rec.checks).length : 0;
       return `<div class="card" data-s="${esc(store)}" style="cursor:pointer">
         <div class="kstore"><b>${esc(store)}</b><span class="badge ${rec ? 'ok' : 'ng'}">${rec ? '提出済' : '未提出'}</span></div>
-        ${rec ? `<div class="kmeta">記入者 ${esc(rec.author)}　実施 ${esc(rec.done)}${blank ? `　未回答 ${blank}` : ''}</div>
+        ${rec ? `<div class="kmeta">記入者 ${esc(rec.author)}　達成率 ${pctOf(rec) == null ? '-' : pctOf(rec) + '%'}（済 ${esc(rec.done)}）${blank ? `　未回答 ${blank}` : ''}</div>
         <div class="kpi"><div><b>${esc(rec.before) || '-'}</b><span>対策前</span></div><div><b>${esc(rec.gained) || '-'}</b><span>予約獲得</span></div><div><b>${esc(rec.remain) || '-'}</b><span>残数</span></div></div>
         ${not.length ? `<div class="knot">未実施：${not.map(esc).join('、')}${rec.reason ? `<br>理由：${esc(rec.reason)}` : ''}</div>` : rec.reason ? `<div class="knot">${esc(rec.reason)}</div>` : ''}`
         : `<div class="kmeta small">この日の提出はまだありません</div>`}
         <h3 style="margin-top:14px">直近7日</h3>
-        <table><thead><tr><th>日付</th><th>記入者</th><th>実施</th><th>獲得</th><th>残</th></tr></thead><tbody>
-        ${week.map(r => `<tr><td>${esc(r.date.slice(5))}</td><td>${esc(r.author)}</td><td>${esc(r.done)}</td><td>${esc(r.gained) || '-'}</td><td>${esc(r.remain) || '-'}</td></tr>`).join('')
+        <table><thead><tr><th>日付</th><th>記入者</th><th>達成率</th><th>獲得</th><th>残</th></tr></thead><tbody>
+        ${week.map(r => `<tr><td>${esc(r.date.slice(5))}</td><td>${esc(r.author)}</td><td>${pctOf(r) == null ? esc(r.done) : pctOf(r) + '%'}</td><td>${esc(r.gained) || '-'}</td><td>${esc(r.remain) || '-'}</td></tr>`).join('')
           || '<tr><td colspan="5" class="small">提出がありません</td></tr>'}</tbody></table>
         <h3 style="margin-top:14px">メンバー</h3>
         <div class="kmem">${members.map(n => `<span>${esc(n)}</span>`).join('')}</div>
