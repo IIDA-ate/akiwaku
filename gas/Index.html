@@ -72,6 +72,10 @@ select{box-sizing:border-box;height:46px}
 .kstore b{font-family:var(--mincho);font-size:19px;font-weight:600;letter-spacing:.08em}
 .kmeta{font-size:13px;color:var(--ink);margin:6px 0 2px}
 .knot{margin:8px 0 0;padding:8px 10px;border-radius:10px;background:rgba(253,236,234,.7);font-size:13px;color:var(--ng)}
+.kach{margin:4px 0 2px;padding:12px;border-radius:14px;background:rgba(255,255,255,.55);border:1px solid rgba(255,255,255,.9)}
+.kach .achmsg{font-size:15.5px}
+.kach.none .achnum b{color:var(--sub);font-size:24px}
+.kach .achstats{margin-top:10px}
 .kmem{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
 .kmem span{font-size:12px;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,.82);border:1px solid var(--line)}
 .lbl{display:block;font-size:11px;font-weight:700;letter-spacing:.14em;color:var(--sub);margin-bottom:5px}
@@ -228,7 +232,7 @@ tr[data-d],tr[data-s]{cursor:pointer}
     <div class="card ach" id="ach">
       <div class="achtop">
         <div class="ringw">
-          <svg class="ring" viewBox="0 0 100 100"><defs><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#C9A227"/><stop offset="1" stop-color="#E8C766"/></linearGradient></defs>
+          <svg class="ring" viewBox="0 0 100 100">
             <circle class="bg" cx="50" cy="50" r="44"/><circle class="fg" id="ringFg" cx="50" cy="50" r="44"/></svg>
           <div class="achnum"><b id="achPct">0</b><small>%</small></div>
         </div>
@@ -265,6 +269,7 @@ tr[data-d],tr[data-s]{cursor:pointer}
   </section>
 
   <!-- 4 管理（巽・後藤・管理者） -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#C9A227"/><stop offset="1" stop-color="#E8C766"/></linearGradient></defs></svg>
   <section class="screen" id="s-kanri">
     <h2>管理</h2>
     <p class="hint">担当店舗の提出状況です。店舗をタップすると入力画面で開きます。</p>
@@ -431,13 +436,34 @@ function confetti() {
 }
 /** 提出済みの記録から「連続パーフェクト日数」と「今月の平均達成率」を出す（この店舗の分） */
 const pctOf = r => { const m = /^(\d+)\/(\d+)$/.exec(String(r.done || '')); return m && +m[2] ? Math.round(+m[1] / +m[2] * 100) : null; };
+function streakOf(store, date) {
+  const by = {}; (S.rows || []).forEach(r => { if (r.store === store) by[r.date] = r; });
+  let n = 0, d = date;
+  if (!(by[d] && pctOf(by[d]) === 100)) d = addDays(d, -1);   // 今日がまだなら昨日から数える
+  while (by[d] && pctOf(by[d]) === 100) { n++; d = addDays(d, -1); }
+  return n;
+}
+/** 管理タブ用：店舗の達成率を大きく見せるブロック */
+function kAch(store, rec, week, date) {
+  const n = S.items.length, pct = rec ? pctOf(rec) : null;
+  const done = rec ? S.items.filter((_, i) => rec.checks[i] === 'done').length : 0;
+  const not = rec ? S.items.filter((_, i) => rec.checks[i] === 'not').length : 0;
+  const ps = week.map(pctOf).filter(x => x != null);
+  const avg = ps.length ? Math.round(ps.reduce((a, b) => a + b, 0) / ps.length) + '%' : '-';
+  const lv = pct == null ? 'none' : pct === 100 ? 'lv2 lv3 perfect' : pct >= 80 ? 'lv2 lv3' : pct >= 50 ? 'lv2' : '';
+  const m = pct == null ? 'まだ提出がありません' : pct === 100 ? 'パーフェクト達成！✨' : pct >= 80 ? `あと${n - done}項目でパーフェクト` : pct >= 50 ? '半分突破！' : 'これからに期待！';
+  return `<div class="ach kach ${lv}"><div class="achtop">
+      <div class="ringw"><svg class="ring" viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="44"/><circle class="fg" cx="50" cy="50" r="44" style="stroke-dashoffset:${276.5 * (1 - (pct || 0) / 100)}"/></svg>
+        <div class="achnum"><b>${pct == null ? '—' : pct}</b>${pct == null ? '' : '<small>%</small>'}</div></div>
+      <div><div class="achlbl">達成率</div><div class="achmsg">${m}</div>
+        <div class="achcnt">${rec ? `<span class="d">済 <b>${done}</b></span>　<span class="n">未 <b>${not}</b></span>　未回答 <b>${n - done - not}</b>` : ''}</div></div></div>
+    <div class="achstats"><div><b>${streakOf(store, date)}</b><span>連続パーフェクト（日）</span></div><div><b>${avg}</b><span>直近7日の平均</span></div></div></div>`;
+}
 function renderStats() {
   if (!S.form || !S.rows) { $('streak').textContent = '0'; $('monthAvg').textContent = '-'; return; }
   const { store, date } = S.form;
   const by = {}; S.rows.forEach(r => { if (r.store === store) by[r.date] = r; });
-  let streak = 0, d = date;
-  if (!(by[d] && pctOf(by[d]) === 100)) d = addDays(d, -1);   // 今日がまだなら昨日から数える
-  while (by[d] && pctOf(by[d]) === 100) { streak++; d = addDays(d, -1); }
+  const streak = streakOf(store, date);
   const month = Object.values(by).filter(r => r.date.slice(0, 7) === date.slice(0, 7) && r.date <= date).map(pctOf).filter(x => x != null);
   $('streak').textContent = streak;
   $('monthAvg').textContent = month.length ? Math.round(month.reduce((a, b) => a + b, 0) / month.length) + '%' : '-';
@@ -625,7 +651,8 @@ function renderKanri(list) {
       const blank = rec ? S.items.length - Object.keys(rec.checks).length : 0;
       return `<div class="card" data-s="${esc(store)}" style="cursor:pointer">
         <div class="kstore"><b>${esc(store)}</b><span class="badge ${rec ? 'ok' : 'ng'}">${rec ? '提出済' : '未提出'}</span></div>
-        ${rec ? `<div class="kmeta">記入者 ${esc(rec.author)}　達成率 ${pctOf(rec) == null ? '-' : pctOf(rec) + '%'}（済 ${esc(rec.done)}）${blank ? `　未回答 ${blank}` : ''}</div>
+        ${kAch(store, rec, week, $('kDate').value)}
+        ${rec ? `<div class="kmeta">記入者 ${esc(rec.author)}</div>
         <div class="kpi"><div><b>${esc(rec.before) || '-'}</b><span>対策前</span></div><div><b>${esc(rec.gained) || '-'}</b><span>予約獲得</span></div><div><b>${esc(rec.remain) || '-'}</b><span>残数</span></div></div>
         ${not.length ? `<div class="knot">未実施：${not.map(esc).join('、')}${rec.reason ? `<br>理由：${esc(rec.reason)}` : ''}</div>` : rec.reason ? `<div class="knot">${esc(rec.reason)}</div>` : ''}`
         : `<div class="kmeta small">この日の提出はまだありません</div>`}
