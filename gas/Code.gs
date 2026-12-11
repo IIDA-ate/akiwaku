@@ -187,12 +187,19 @@ function login(name, pin, date) {
   const fails = Number(cache.get(key) || 0);
   if (fails >= PIN_TRY_MAX) return { ok: false, msg: '暗証番号を' + PIN_TRY_MAX + '回まちがえたため、' + PIN_LOCK_MIN + '分間ロックしています。' };
 
+  // チェックシート共通の暗証番号（スクリプト プロパティ COMMON_PIN）。設定があれば全員これで入る（業績アプリの番号は使わない）
+  const common = String(PropertiesService.getScriptProperties().getProperty('COMMON_PIN') || '');
   let s = staff_().find(x => x.name === name);
-  // 覚えている一覧で合わないときだけ、業績アプリを読み直す（暗証番号を変えた直後など）
-  if (!s || !s.pin || !pinOk_(s.pin, pin)) s = staff_(true).find(x => x.name === name);
-  if (!s) return { ok: false };
-  if (!s.pin) return { ok: false, msg: '暗証番号がまだ決まっていません。先に業績アプリ（日報）で暗証番号を設定してください。' };
-  if (!pinOk_(s.pin, pin)) {
+  if (common) {
+    if (!s) s = staff_(true).find(x => x.name === name);
+    if (!s) return { ok: false };
+  } else {
+    // 覚えている一覧で合わないときだけ、業績アプリを読み直す（暗証番号を変えた直後など）
+    if (!s || !s.pin || !pinOk_(s.pin, pin)) s = staff_(true).find(x => x.name === name);
+    if (!s) return { ok: false };
+    if (!s.pin) return { ok: false, msg: '暗証番号がまだ決まっていません。先に業績アプリ（日報）で暗証番号を設定してください。' };
+  }
+  if (common ? pin !== common : !pinOk_(s.pin, pin)) {
     cache.put(key, String(fails + 1), PIN_LOCK_MIN * 60);
     return { ok: false };
   }
